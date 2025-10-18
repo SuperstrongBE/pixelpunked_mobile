@@ -1,0 +1,23 @@
+{
+  "build": {
+    "development": {
+      "environment": "development",
+      "env": {
+        "RUNTIME": "simulator"
+      },
+      "ios": {
+        "simulator": true
+      }
+    },
+
+    "preview": {
+      "environment": "preview",
+      "distribution": "internal",
+      "channel": "preview",
+      "developmentClient": true
+    },
+    "production": {
+      "environment": "production"
+    }
+  }
+}
