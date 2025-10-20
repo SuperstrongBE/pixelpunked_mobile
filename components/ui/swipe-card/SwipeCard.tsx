@@ -1,13 +1,23 @@
-import {Dimensions, StyleSheet, Text, View} from "react-native";
+import {
+  Dimensions,
+  StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import {Gesture, GestureDetector} from "react-native-gesture-handler";
 import Animated, {
-  interpolateColor,
+  Extrapolation,
+  interpolate,
+  SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
 
 const VIEW_WIDTH = Dimensions.get("window").width;
+const TRANSITION_THRESHOLD = VIEW_WIDTH * 0.3;
 
 const items = [
   {
@@ -50,6 +60,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexShrink: 0,
     width: VIEW_WIDTH,
+    borderWidth: 3,
+    borderColor: "red",
   },
   scrollWrapper: {
     position: "absolute",
@@ -64,12 +76,24 @@ const styles = StyleSheet.create({
     height: 200,
     backgroundColor: "red",
   },
+  backgroundContainer: {
+    flexGrow: 1,
+    flexShrink: 0,
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: VIEW_WIDTH,
+    height: "100%",
+  },
 });
 
 export function SwipeCard() {
   const cardPosition = useSharedValue(0);
-  const startPosition = useSharedValue(0);
+
   const scrollIndex = useSharedValue(0);
+  const scrollProgress = useSharedValue(0);
+  const lastScrollIndex = useSharedValue(0);
 
   const swipeCardAnimationStyle = useAnimatedStyle(() => {
     return {
@@ -84,70 +108,114 @@ export function SwipeCard() {
     };
   });
 
-  const backgroundAnimationStyle = useAnimatedStyle(() => {
-    console.log(
-      "cardPosition.value",
-      Math.abs(cardPosition.value),
-      VIEW_WIDTH * (items.length - 1)
-    );
-    return {
-      backgroundColor: interpolateColor(
-        Math.abs(cardPosition.value),
-        [0, VIEW_WIDTH * 4],
-        ["red", "blue", "green", "yellow", "purple"],
-        "RGB"
-      ),
-    };
-  });
-
   const swipeCardGesture = Gesture.Pan()
     .onStart(event => {
-      startPosition.value = cardPosition.value;
+      lastScrollIndex.value = scrollIndex.value;
+      console.log("lastScrollIndex", lastScrollIndex.value);
     })
     .onUpdate(event => {
       "worklet";
 
-      cardPosition.value =
-        event.translationX + scrollIndex.value * VIEW_WIDTH * -1;
+      scrollProgress.value = event.translationX / VIEW_WIDTH;
+
+      scrollIndex.value = lastScrollIndex.value + scrollProgress.value;
+      console.log("scrollProgress ", scrollProgress.value);
+      console.log("scrollOffset", scrollIndex.value);
     })
     .onEnd(event => {
-      const direction = event.translationX > 0 ? -1 : 1;
-      let currIndex = scrollIndex.value;
-
-      if (Math.abs(event.translationX) > VIEW_WIDTH / 3) {
-        currIndex += direction;
-        if (currIndex < 0) {
-          currIndex = 0;
-        }
-        if (currIndex > items.length - 1) {
-          currIndex = items.length - 1;
-        }
-        scrollIndex.value = currIndex;
+      const direction = scrollProgress.value > 0 ? 1 : -1;
+      if (Math.abs(scrollProgress.value) > 0.3) {
+        scrollIndex.value = Math.round(lastScrollIndex.value + direction);
+        console.log("scrollProgress ", scrollProgress.value);
+        console.log("scrollOffset", scrollIndex.value);
+      } else {
+        scrollIndex.value = Math.round(lastScrollIndex.value);
       }
-      cardPosition.value = scrollIndex.value * VIEW_WIDTH * -1;
     });
 
   const gestureHandler = Gesture.Simultaneous(swipeCardGesture);
 
   return (
-    <View>
-      <GestureDetector gesture={gestureHandler}>
-        <Animated.View style={[styles.viewContainer, backgroundAnimationStyle]}>
-          <Text>SwipeCard</Text>
-          <Animated.View
-            style={[styles.scrollWrapper, swipeCardAnimationStyle]}
-          >
-            {items.map(item => (
-              <View
-                key={item.id}
-                style={[styles.container, {backgroundColor: item.color}]}
-              >
-                <Text>{item.title}</Text>
-              </View>
-            ))}
-          </Animated.View>
-        </Animated.View>
-      </GestureDetector>
-    </View>
+    <GestureDetector gesture={gestureHandler}>
+      <View style={styles.viewContainer}>
+        <Text>{scrollIndex.value}</Text>
+        {/* <Animated.View style={[styles.scrollWrapper, swipeCardAnimationStyle]}>
+          {items.map(item => (
+            <View
+              key={item.id}
+              style={[styles.container, {backgroundColor: item.color}]}
+            >
+              <Text>{item.title}</Text>
+            </View>
+          ))}
+        </Animated.View> */}
+        {items.reverse().map((item, index) => (
+          <SwipeBackgroundItem
+            key={item.id}
+            style={styles.backgroundContainer}
+            color={item.color}
+            scrollIndex={scrollIndex}
+            index={item.id}
+          />
+        ))}
+      </View>
+    </GestureDetector>
   );
 }
+
+const SwipeBackgroundStyles = StyleSheet.create({
+  container: {
+    flexGrow: 1,
+    flexShrink: 0,
+    overflow: "hidden",
+    width: "100%",
+  },
+  content: {
+    flexGrow: 1,
+    flexShrink: 0,
+    justifyContent: "center",
+    alignItems: "center",
+    width: "100%",
+  },
+  label: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: "white",
+  },
+});
+
+const SwipeBackgroundItem = (props: {
+  color: string;
+  index: number;
+  scrollIndex: SharedValue<number>;
+
+  style: StyleProp<ViewStyle>;
+}) => {
+  const animatedStyle = useAnimatedStyle(() => {
+    const translateX = interpolate(
+      props.scrollIndex.value,
+      [props.index - 1, props.index, props.index + 1],
+      [-0, 0, VIEW_WIDTH],
+      Extrapolation.CLAMP
+    );
+    console.log("translateX", translateX, props.scrollIndex.value, props.index);
+    return {
+      transform: [{translateX: withSpring(translateX)}],
+    };
+  });
+  return (
+    <View style={[props.style, SwipeBackgroundStyles.container]}>
+      <Animated.View
+        style={[
+          SwipeBackgroundStyles.content,
+          {backgroundColor: props.color},
+          animatedStyle,
+        ]}
+      >
+        <Text style={SwipeBackgroundStyles.label}>
+          SwipeBackgroundItem {props.index}/{props.scrollIndex.value}
+        </Text>
+      </Animated.View>
+    </View>
+  );
+};

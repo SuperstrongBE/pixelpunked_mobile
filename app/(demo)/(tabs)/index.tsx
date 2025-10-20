@@ -1,5 +1,4 @@
 import {SwipeCard} from "@/components/ui/swipe-card/SwipeCard";
-import {Link} from "expo-router";
 import {useState} from "react";
 import {View} from "react-native";
 
@@ -9,7 +8,6 @@ export default function Index() {
   const [prompt, setPrompt] = useState<string>("");
   return (
     <View>
-      <Link href="/(login)">login</Link>
       <SwipeCard />
 
       {/* <DragableModal
